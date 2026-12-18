@@ -128,8 +128,10 @@ What to check in the log:
 - `ingested N merged PR(s) in window; M (PR, issue) contribution(s) with closing
   references` — N is PR volume, M is how many closing references were found.
 - `issues counted: handle=N, ...` — the denominator. Confirm nobody is missing.
-- Warnings for unregistered authors, each with their handle and issue count. Add
-  them to the registry before the real cycle; they are paid nothing this cycle.
+- Warnings for unregistered authors, each with their handle and issue count.
+  Add them to the registry before the real cycle; they are paid nothing this
+  cycle. The same list is emitted as the `unregistered_contributors` JSON output
+  (sorted, case-insensitively deduplicated) and appended to the job summary.
 - The summary line `pool=... totalIssuesClosed=... dustRemainder=... (left in
   vault), merkleRoot=...`. `dustRemainder` is expected to be small; a large one
   means the pool barely divides among the counts.

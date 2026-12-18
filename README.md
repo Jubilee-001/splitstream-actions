@@ -91,11 +91,21 @@ tracked repos, inside the cycle window.** That is the whole rule.
   denominator. Nothing weights an issue by difficulty.
 - Each distinct issue closed by a contributor's PRs increments their count
   exactly once, and counts are summed across every repo in the registry before
-  shares are computed.
+  shares are computed. GitHub handles are matched case-insensitively: mixed-case
+  spellings of a handle aggregate into one contributor, emitted under the
+  registry's canonical casing (registered) or the first-seen login casing
+  (unregistered).
+- An issue closed, reopened, and closed again within the same cycle counts
+  once — credited to the first merged PR that closed it. Issues that are still
+  open at cycle end (never closed by a merged PR with a closing keyword in the
+  window) never enter the counts.
 - Credit is attributed to the **PR author** (the PR closes the issue, the PR
   author did the work), not the issue author. PR authors missing from the
   registry are never paid; they are reported loudly so they can be added before
-  the next cycle.
+  the next cycle. The full list is also emitted as structured output
+  (`unregistered_contributors` — a sorted JSON array of `{ github, issues,
+  repos[] }`) and added to the job summary, alongside the existing warning
+  logs.
 
 The formula, applied in BigInt, never JS number:
 
@@ -291,7 +301,7 @@ See [`action.yml`](action.yml) for the full reference. Key inputs:
 | `manifest_dir` | no | Manifest output dir (default `manifests`). |
 | `malware_scan` | no | Scan the checkout for malware indicators before building the manifest and fail on high/critical findings (default `true`). |
 
-Outputs: `cycle_id`, `manifest_path`, `merkle_root`, `dust_remainder`, `dry_run`.
+Outputs: `cycle_id`, `manifest_path`, `merkle_root`, `dust_remainder`, `dry_run`, `unregistered_contributors`.
 
 ### Secrets / environment
 
