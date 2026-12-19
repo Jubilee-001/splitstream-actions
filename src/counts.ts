@@ -43,6 +43,8 @@ export interface CountsAttribution {
   countsByGithub: Map<string, number>;
   /** PR authors who closed issues but are NOT in the registry — they are never paid. */
   unregistered: UnregisteredContributor[];
+  /** PR authors explicitly excluded from counts (e.g. maintainer cleanup PRs). */
+  excluded: Array<{ github: string; issues: number; repos: string[] }>;
 }
 
 /** Serialized `unregistered_contributors` action output (deterministic JSON array). */
@@ -52,9 +54,23 @@ export function serializeUnregisteredContributors(
   return JSON.stringify(unregistered);
 }
 
+export interface CountIssuesOptions {
+  /**
+   * Optional list of GitHub handles whose PRs should be excluded from
+   * contributor counts and the payout denominator (case-insensitive, leading
+   * `@` ignored). Opt-in: omitted/empty counts every registered contributor.
+   */
+  excludedAuthors?: Iterable<string>;
+}
+
+function normalizeHandle(handle: string): string {
+  return handle.trim().replace(/^@/, '').toLowerCase();
+}
+
 export function countIssuesByContributor(
   contributions: Contribution[],
   registry: SplitstreamConfig,
+  options: CountIssuesOptions = {},
 ): CountsAttribution {
   interface Bucket {
     /** Registry canonical casing for registered users, first-seen login otherwise. */
@@ -70,6 +86,14 @@ export function countIssuesByContributor(
   // Issues already counted this cycle, regardless of author — a close-reopen-
   // re-close sequence adds nothing beyond the first close.
   const seenIssues = new Set<string>();
+
+  const excludedHandles = new Set<string>();
+  if (options.excludedAuthors !== undefined) {
+    for (const raw of options.excludedAuthors) {
+      const normalized = normalizeHandle(raw);
+      if (normalized !== '') excludedHandles.add(normalized);
+    }
+  }
 
   for (const contribution of contributions) {
     // Distinctness is per (owner, repo, issueNumber) — issue numbers are only
@@ -98,13 +122,23 @@ export function countIssuesByContributor(
 
   const countsByGithub = new Map<string, number>();
   const unregistered: UnregisteredContributor[] = [];
+  const excluded: CountsAttribution['excluded'] = [];
 
   for (const bucket of buckets.values()) {
+    const repos = [...bucket.repos].sort();
+    if (excludedHandles.has(normalizeHandle(bucket.display))) {
+      excluded.push({
+        github: bucket.display,
+        issues: bucket.issues.size,
+        repos,
+      });
+      continue;
+    }
     if (!bucket.registered) {
       unregistered.push({
         github: bucket.display,
         issues: bucket.issues.size,
-        repos: [...bucket.repos].sort(),
+        repos,
       });
       continue;
     }
@@ -121,5 +155,12 @@ export function countIssuesByContributor(
     return a.github < b.github ? -1 : a.github > b.github ? 1 : 0;
   });
 
-  return { countsByGithub, unregistered };
+  excluded.sort((a, b) => {
+    const la = normalizeHandle(a.github);
+    const lb = normalizeHandle(b.github);
+    if (la !== lb) return la < lb ? -1 : 1;
+    return a.github < b.github ? -1 : a.github > b.github ? 1 : 0;
+  });
+
+  return { countsByGithub, unregistered, excluded };
 }
